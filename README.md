@@ -432,7 +432,9 @@ cmake -S cpp -B build && cmake --build build
 ```
 
 Python exceptions arrive as `cm::Error` (`python_type()` gives the class
-name). Only `firefly_status()` is wrapped so far.
+name). The wrapper exposes `firefly_status()` and setters for x4 Firefly Rx
+output amplitude, Rx pre-emphasis and Tx equalization. Each setter defaults
+to all four channels.
 
 On an installed system, `cm-interface-cpp-devel` puts the same tree under
 `/usr/share/cm_interface/cpp` and pulls in the compiler, CMake and

@@ -498,6 +498,7 @@ class Firefly4(_FireflyBase):
         PAGE_SELECT = 0x7F
         # Upper page 03h, packed as page << 8 | address: the MCU selects the
         # page and accesses the register under one I2C semaphore hold.
+        TX_EQUALIZATION = 0x03EA      # Bytes 234-235
         RX_OUTPUT_PREEMPHASIS = 0x03EC  # Bytes 236-237 (Table 48)
         RX_OUTPUT_AMP = 0x03EE          # Bytes 238-239 (Table 49)
 
@@ -596,6 +597,11 @@ class Firefly4(_FireflyBase):
         if value not in self.PREEMPHASIS_CODES:
             raise ValueError(f"x4 pre-emphasis code must be 0-7, got {value!r}")
         self._write_nibbles(self.Reg.RX_OUTPUT_PREEMPHASIS, self.NIBBLE_ORDER, value,
+                            channels)
+
+    def set_tx_equalization(self, value: int, channels: list = None) -> None:
+        """Set the Tx equalization nibble code on channels (default: all 4)."""
+        self._write_nibbles(self.Reg.TX_EQUALIZATION, self.NIBBLE_ORDER, value,
                             channels)
 
     def get_cdr_status(self, channels: list = None) -> dict:

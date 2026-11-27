@@ -283,6 +283,30 @@ class Firefly4Test(unittest.TestCase):
         self.assertEqual(f.get_output_amplitude(), {1: 1, 2: 2, 3: 3, 4: 0})
         self.assertEqual(uart.writes, [b"r FF 13 3 EE 2\n"])
 
+    def test_set_output_amplitude_all_channels_upper_page_3(self):
+        uart = FakeUART(b"d 00 00\n", b"c\n", b"c\n")
+        f = Firefly4(uart, address=0x33, location="F2_6")
+
+        f.set_output_amplitude(2)
+
+        self.assertEqual(uart.writes, [
+            b"r FF 13 3 EE 2\n",
+            b"w FF 13 3 EE 22\n",
+            b"w FF 13 3 EF 22\n",
+        ])
+
+    def test_set_output_preemphasis_all_channels_upper_page_3(self):
+        uart = FakeUART(b"d 00 00\n", b"c\n", b"c\n")
+        f = Firefly4(uart, address=0x33, location="F2_6")
+
+        f.set_output_preemphasis(2)
+
+        self.assertEqual(uart.writes, [
+            b"r FF 13 3 EC 2\n",
+            b"w FF 13 3 EC 22\n",
+            b"w FF 13 3 ED 22\n",
+        ])
+
     def test_set_output_preemphasis_upper_page_3(self):
         uart = FakeUART(b"d 00 00\n", b"c\n")
         f = Firefly4(uart, address=0x20, location="F1_5")
@@ -291,6 +315,18 @@ class Firefly4Test(unittest.TestCase):
 
         self.assertEqual(uart.writes, [b"r FF 0 3 EC 2\n", b"w FF 0 3 ED 70\n"])
 
+    def test_set_tx_equalization_all_channels_upper_page_3(self):
+        uart = FakeUART(b"d 00 00\n", b"c\n", b"c\n")
+        f = Firefly4(uart, address=0x33, location="F2_6")
+
+        f.set_tx_equalization(5)
+
+        self.assertEqual(uart.writes, [
+            b"r FF 13 3 EA 2\n",
+            b"w FF 13 3 EA 55\n",
+            b"w FF 13 3 EB 55\n",
+        ])
+
     def test_reserved_codes_rejected_before_any_traffic(self):
         uart = FakeUART()
         f = Firefly4(uart, address=0x20, location="F1_5")
@@ -298,6 +334,8 @@ class Firefly4Test(unittest.TestCase):
             f.set_output_amplitude(4)
         with self.assertRaises(ValueError):
             f.set_output_preemphasis(8)
+        with self.assertRaises(ValueError):
+            f.set_tx_equalization(16)
         self.assertEqual(uart.writes, [])
 
     def test_get_cdr_status_filters_and_validates(self):
