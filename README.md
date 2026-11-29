@@ -420,6 +420,45 @@ wrap your own sequences in `with registry.uart.lock():` (reentrant). A client
 waiting longer than `lock_timeout` (default 10 s) gets `UARTLockTimeout`.
 The lock is advisory: minicom, screen or `cat` on the tty are not excluded.
 
+### Containers
+
+The lock is an `flock` on the tty node itself, and `flock` is keyed on the
+inode that was opened. Host and containers exclude each other only if they
+open the *same* device node:
+
+| Device passed in as | Same inode | Locking across host/containers |
+|---|---|---|
+| `-v /dev/ttyUL4:/dev/ttyUL4` (bind mount) | yes | works |
+| `--device /dev/ttyUL4`, rootless podman (bind-mounts the node) | yes | works |
+| `--device /dev/ttyUL4`, rootful podman (creates a new node in the container's `/dev`) | no | **silently broken**: each container has a private lock |
+
+Bind-mount the node and allow it in the device cgroup (Alma 8):
+
+```bash
+podman run \
+  -v /dev/ttyUL4:/dev/ttyUL4 \
+  --device-cgroup-rule='c <major>:<minor> rw' \
+  --group-add keep-groups \
+  --security-opt label=disable \
+  ...
+```
+
+Take `<major>:<minor>` from `ls -l /dev/ttyUL4`. `--group-add keep-groups`
+keeps the caller's `dialout` access under rootless podman. SELinux normally
+blocks a bind-mounted tty, hence `label=disable`.
+
+Verify on the target rather than assuming:
+
+```bash
+# on the host
+flock /dev/ttyUL4 sleep 60 &
+# inside the container: must print "excluded"
+flock -n /dev/ttyUL4 true && echo "NOT excluded" || echo "excluded"
+```
+
+`stat -c '%d:%i' /dev/ttyUL4` should also print the same value inside and
+outside the container.
+
 ## C++ access
 
 `cpp/` embeds the Python interpreter and calls this package, so the C++ side
