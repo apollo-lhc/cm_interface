@@ -81,6 +81,16 @@ std::string to_string(PyObject* obj) {
   throw Error(name, std::string(context) + ": " + message);
 }
 
+void set_firefly_code(PyObject* registry, const std::string& location,
+                      const char* method, int code) {
+  PyRef ff(PyObject_CallMethod(registry, "get_firefly", "s", location.c_str()));
+  if (!ff) throw_python_error(("get_firefly(" + location + ")").c_str());
+  PyRef result(PyObject_CallMethod(ff.get(), method, "i", code));
+  if (!result) {
+    throw_python_error((location + "." + method).c_str());
+  }
+}
+
 void ensure_interpreter() {
   static std::once_flag once;
   std::call_once(once, [] {
@@ -137,6 +147,27 @@ std::uint8_t Interface::firefly_status(const std::string& location) {
                                   std::to_string(value));
   }
   return static_cast<std::uint8_t>(value);
+}
+
+void Interface::set_firefly_output_amplitude(const std::string& location,
+                                             int code) {
+  Gil gil;
+  set_firefly_code(static_cast<PyObject*>(registry_), location,
+                   "set_output_amplitude", code);
+}
+
+void Interface::set_firefly_output_preemphasis(const std::string& location,
+                                               int code) {
+  Gil gil;
+  set_firefly_code(static_cast<PyObject*>(registry_), location,
+                   "set_output_preemphasis", code);
+}
+
+void Interface::set_firefly_tx_equalization(const std::string& location,
+                                            int code) {
+  Gil gil;
+  set_firefly_code(static_cast<PyObject*>(registry_), location,
+                   "set_tx_equalization", code);
 }
 
 }  // namespace cm

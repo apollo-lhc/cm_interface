@@ -47,6 +47,11 @@ class Interface {
   // `location`, a Registry key such as "F1_2_Tx".
   std::uint8_t firefly_status(const std::string& location);
 
+  // Set x4 Firefly controls on all four channels by default.
+  void set_firefly_output_amplitude(const std::string& location, int code);
+  void set_firefly_output_preemphasis(const std::string& location, int code);
+  void set_firefly_tx_equalization(const std::string& location, int code);
+
  private:
   void* registry_;  // PyObject*, kept opaque so callers need no Python.h
 };
