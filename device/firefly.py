@@ -498,7 +498,7 @@ class Firefly4(_FireflyBase):
         PAGE_SELECT = 0x7F
         # Upper page 03h, packed as page << 8 | address: the MCU selects the
         # page and accesses the register under one I2C semaphore hold.
-        TX_EQUALIZATION = 0x03EA      # Bytes 234-235
+        TX_INPUT_EQUALIZATION = 0x03EA  # Bytes 234-235
         RX_OUTPUT_PREEMPHASIS = 0x03EC  # Bytes 236-237 (Table 48)
         RX_OUTPUT_AMP = 0x03EE          # Bytes 238-239 (Table 49)
 
@@ -575,6 +575,9 @@ class Firefly4(_FireflyBase):
     AMPLITUDE_CODES = {0: "300 mV", 1: "450 mV", 2: "600 mV", 3: "900 mV"}
     PREEMPHASIS_CODES = {0: "0 dB", 1: "1 dB", 2: "2 dB", 3: "3 dB", 4: "4 dB",
                          5: "5 dB", 6: "6 dB", 7: "7.5 dB"}
+    TX_EQUALIZATION_CODES = {0: "1.3 dB (default)", 1: "1.3 dB", 2: "1.9 dB",
+                             3: "2.7 dB", 4: "3.7 dB", 5: "4.8 dB", 6: "6.5 dB", 7: "7.2 dB", 8: "8.2 dB", 9: "8.8 dB", 10: "9.8 dB"}
+    
 
     def get_output_amplitude(self, channels: list = None) -> dict:
         """Return {channel: raw 4-bit Rx output amplitude code} (Table 49)."""
@@ -601,7 +604,9 @@ class Firefly4(_FireflyBase):
 
     def set_tx_equalization(self, value: int, channels: list = None) -> None:
         """Set the Tx equalization nibble code on channels (default: all 4)."""
-        self._write_nibbles(self.Reg.TX_EQUALIZATION, self.NIBBLE_ORDER, value,
+        if value not in self.TX_EQUALIZATION_CODES:
+            raise ValueError(f"x4 Tx equalization code must be 0-10, got {value!r}")
+        self._write_nibbles(self.Reg.TX_INPUT_EQUALIZATION, self.NIBBLE_ORDER, value,
                             channels)
 
     def get_cdr_status(self, channels: list = None) -> dict:
