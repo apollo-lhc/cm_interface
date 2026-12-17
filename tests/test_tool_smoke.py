@@ -44,6 +44,7 @@ TOOLS = {
     "ff_dump": ["--all"],
     "ff_rx_eq": ["--all"],
     "ff_status": ["--all"],
+    "ff_txrx": ["--all", "--side", "tx", "--enable"],
     "is_cm_healthy": [],
     "is_cm_power_on": [],
     "is_fpga_programmed": [],

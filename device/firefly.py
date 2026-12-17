@@ -235,7 +235,30 @@ class _FireflyBase(Device):
         return result
 
 
-class FireflyTx(_FireflyBase):
+class _ChannelDisable12:
+    """Per-channel disable on 12-channel Tx and Rx parts: bytes 52-53
+    (25G x12 Rev. 4 Tables 18/40; CERN-B Tables 28/43). Same layout as the
+    CDR bytes: the low nibble of byte 52 holds channels 9-12 and byte 53
+    channels 1-8; 1 = disabled. The reserved high nibble of byte 52 is
+    preserved. On Rx parts this is the channel disable, not the output
+    disable at bytes 54-55.
+    """
+
+    CHANNEL_DISABLE = 0x34
+
+    def get_channel_disable(self, channels: list = None) -> int:
+        """Return the 12-bit disable mask (bit0=ch1 .. bit11=ch12, 1 =
+        disabled), optionally restricted to ``channels``."""
+        return self._cdr_status_12ch(self.CHANNEL_DISABLE, channels)
+
+    def set_channel_disable(self, disable: bool, channels: list = None) -> None:
+        """Disable (``disable=True``) or enable channels (default: all 12).
+        Invalid channels raise ``ValueError`` before any UART transaction."""
+        # _set_cdr_12ch is a generic 12-bit mask writer: enable=True sets bits.
+        self._set_cdr_12ch(self.CHANNEL_DISABLE, channels, enable=disable)
+
+
+class FireflyTx(_ChannelDisable12, _FireflyBase):
     """Tx-only firefly (12-channel) – standard variant.
 
     Register map from ECUO 25G x12 Rev. 4 datasheet.
@@ -313,7 +336,7 @@ class FireflyTx(_FireflyBase):
         print(f"{self.location} Tx (12-ch): Status=0x{status:02X}, part_id={self.part_id}")
 
 
-class FireflyTxCern(_FireflyBase):
+class FireflyTxCern(_ChannelDisable12, _FireflyBase):
     """Tx-only firefly – CERN-B variant.
     
     Note: CERN-B devices have a different register map.
@@ -324,7 +347,7 @@ class FireflyTxCern(_FireflyBase):
         print(f"{self.location} Tx (CERN-B): part_id={self.part_id}")
 
 
-class FireflyRx(_FireflyBase):
+class FireflyRx(_ChannelDisable12, _FireflyBase):
     """Rx-only firefly (12-channel) – standard variant.
 
     Register map from ECUO 25G x12 Rev. 4 datasheet.
@@ -429,7 +452,7 @@ class FireflyRx(_FireflyBase):
         print(f"{self.location} Rx (12-ch): Status=0x{status:02X}, part_id={self.part_id}")
 
 
-class FireflyRxCern(_FireflyBase):
+class FireflyRxCern(_ChannelDisable12, _FireflyBase):
     """Rx-only firefly – CERN-B variant.
     
     Note: CERN-B devices have a different register map.
@@ -500,6 +523,7 @@ class Firefly4(_FireflyBase):
         # page and accesses the register under one I2C semaphore hold.
         RX_OUTPUT_PREEMPHASIS = 0x03EC  # Bytes 236-237 (Table 48)
         RX_OUTPUT_AMP = 0x03EE          # Bytes 238-239 (Table 49)
+        RX_OUTPUT_DISABLE = 0x03F1      # Byte 241 (Table 51)
 
     @property
     def status_summary(self) -> int:
@@ -566,6 +590,51 @@ class Firefly4(_FireflyBase):
                 bits |= 1 << (ch - 1)  # Rx1=bit0 .. Rx4=bit3
         cdr_enable = (cdr_enable | bits) if enable else (cdr_enable & ~bits)
         self.write_reg(self.Reg.CDR_ENABLE, bytes([cdr_enable]))
+
+    def _get_bits4(self, reg: int, shift: int, channels) -> int:
+        channels = self._normalize_channels(channels)
+        if channels is None:
+            channels = [1, 2, 3, 4]
+        self._validate_channels(channels, 4)
+        value = self.read_reg(reg)[0]
+        mask = 0
+        for ch in channels:
+            if value & (1 << (ch - 1 + shift)):
+                mask |= 1 << (ch - 1)
+        return mask
+
+    def _set_bits4(self, reg: int, shift: int, set_bits: bool, channels) -> None:
+        channels = self._normalize_channels(channels)
+        if channels is None:
+            channels = [1, 2, 3, 4]
+        self._validate_channels(channels, 4)
+        value = self.read_reg(reg)[0]
+        bits = 0
+        for ch in channels:
+            bits |= 1 << (ch - 1 + shift)
+        value = (value | bits) if set_bits else (value & ~bits & 0xFF)
+        self.write_reg(reg, bytes([value]))
+
+    def get_tx_disable(self, channels: list = None) -> int:
+        """Return the Tx disable mask (bit0=ch1 .. bit3=ch4, 1 = disabled)
+        from byte 86 (Table 35)."""
+        return self._get_bits4(self.Reg.TX_DISABLE, 0, channels)
+
+    def set_tx_disable(self, disable: bool, channels: list = None) -> None:
+        """Disable or enable Tx channels (default: all 4) in byte 86
+        (Table 35: bit0 = Tx1 .. bit3 = Tx4). Reserved bits are preserved."""
+        self._set_bits4(self.Reg.TX_DISABLE, 0, disable, channels)
+
+    def get_rx_output_disable(self, channels: list = None) -> int:
+        """Return the Rx output disable mask (bit0=ch1 .. bit3=ch4, 1 =
+        disabled) from upper page 03h byte 241 (Table 51)."""
+        return self._get_bits4(self.Reg.RX_OUTPUT_DISABLE, 4, channels)
+
+    def set_rx_output_disable(self, disable: bool, channels: list = None) -> None:
+        """Disable or enable Rx outputs (default: all 4) in upper page 03h
+        byte 241 (Table 51: bit4 = Rx1 .. bit7 = Rx4). The x4 has no Rx
+        channel (power-down) disable, only this electrical output disable."""
+        self._set_bits4(self.Reg.RX_OUTPUT_DISABLE, 4, disable, channels)
 
     # Tables 48/49: the first byte's high nibble is Rx1, down to the second
     # byte's low nibble, Rx4.

@@ -38,6 +38,7 @@ cm_interface/
 │  ├─ ff_dump.py          # cm-ff-dump: Firefly raw + decoded register dump (--out-dir)
 │  ├─ ff_rx_eq.py         # cm-ff-rx-eq: report/set Firefly Rx amplitude and pre-emphasis per channel
 │  ├─ ff_status.py        # cm-ff-status: Firefly status summary (--out-dir)
+│  ├─ ff_txrx.py          # cm-ff-txrx: report/enable/disable Firefly Tx and Rx channels
 │  ├─ is_cm_healthy.py    # cm-is-cm-healthy: exit 0 if the MCU reports no faults or alarms
 │  ├─ is_cm_power_on.py   # cm-is-cm-power-on: exit 0 if the power state machine is POWER_ON
 │  ├─ is_fpga_programmed.py # cm-is-fpga-programmed: exit 0 if F1/F2 DONE is asserted
@@ -108,7 +109,7 @@ with the full details (register addresses, datasheet tables, caveats).
 | `-q`, `--quiet` | Shell predicates only: print nothing; use the exit status. |
 
 **Power gate.** The clock and Firefly tools (`cm-clock-checks`,
-`cm-clock-dump`, `cm-ff-status`, `cm-ff-dump`, `cm-ff-cdr`, `cm-ff-rx-eq`) read the MCU
+`cm-clock-dump`, `cm-ff-status`, `cm-ff-dump`, `cm-ff-cdr`, `cm-ff-rx-eq`, `cm-ff-txrx`) read the MCU
 power state first. If it is not `POWER_ON` they print
 `power is off: ... nothing read` and exit 1; `--force` reads anyway. If the
 state can't be read (old firmware) they run. Every dump (`cm-clock-dump`, `cm-ff-status`, `cm-ff-dump`,
@@ -150,6 +151,7 @@ but not accessed.
 | `cm-ff-dump` | Read-only dump per module: bytes 0x00-0xFF (lower page and upper page 00h) in hex, then the fields `device/firefly.py` defines, decoded. `--out-dir` writes one file per module. |
 | `cm-ff-cdr` | Report or change CDR enable per channel. **Writes** with `--enable`/`--disable`. |
 | `cm-ff-rx-eq` | Report or change Rx output amplitude and pre-emphasis per channel. **Writes** with `--amplitude`/`--preemphasis`. |
+| `cm-ff-txrx` | Report or change Tx and Rx channel enable per channel (the MCU CLI's `ff xmit` / `ff rcvr`). **Writes** with `--enable`/`--disable`. |
 
 ```
 cm-ff-status --all
@@ -165,6 +167,10 @@ cm-ff-rx-eq --all                                    # report
 cm-ff-rx-eq F1_1 --amplitude 5 --channels 1,3,5-8
 cm-ff-rx-eq F1_1 --preemphasis 3 --channels 12
 cm-ff-rx-eq F2_6 --preemphasis 3                     # all 4 channels of an x4
+
+cm-ff-txrx --all                                     # report
+cm-ff-txrx --all --side tx --enable                  # lasers on (MCU CLI: ff xmit on all)
+cm-ff-txrx F1_1 --side rx --disable --channels 3,10
 ```
 
 Per-channel changes:
@@ -176,7 +182,7 @@ Per-channel changes:
   are channels 1-12.
 - One run sets one value. For different values on different channels, run
   once per value.
-- `--side tx|rx` (`cm-ff-cdr`) limits the change and report to one side.
+- `--side tx|rx` (`cm-ff-cdr`, `cm-ff-txrx`) limits the change and report to one side.
 - Each changed module is read back and the read-back is printed.
 
 Values are the raw 4-bit codes; the report shows what each means.
@@ -189,6 +195,11 @@ Values are the raw 4-bit codes; the report shows what each means.
 Caveats: the x4 datasheet calls the amplitude a global parameter for the four
 channels, so a per-channel amplitude may not take effect independently.
 CERN-B and 14G x12 modules are skipped by `cm-ff-cdr` and `cm-ff-rx-eq`.
+`cm-ff-txrx` handles 25G and CERN-B x12 (channel disable, bytes 52-53) and skips
+14G. On the x4, Tx is the channel disable (byte 86), but Rx is only the
+electrical output disable (page 03h byte 241): the x4 has no Rx channel
+disable, so `--side rx --disable` does not power the receivers down. A
+channel whose read-back differs from the request makes the exit status 1.
 If one module fails (for example `--channels 10` on an x4), the others are
 still changed and the exit status is 1.
 

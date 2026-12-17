@@ -315,5 +315,80 @@ class Firefly4Test(unittest.TestCase):
         self.assertEqual(uart2.writes, [])
 
 
+class ChannelDisable12Test(unittest.TestCase):
+    """Bytes 52-53: low nibble of 0x34 = ch9-12, 0x35 = ch1-8, 1 = disabled."""
+
+    def test_disable_all_tx_preserves_reserved_nibble(self):
+        uart = FakeUART(b"d A0 00\n", b"c\n", b"c\n")
+        tx = FireflyTx(uart, address=0x20, location="F2_3")
+        tx.set_channel_disable(True)
+        self.assertEqual(uart.writes, [
+            b"r FF 0 0 34 2\n",
+            b"w FF 0 0 34 AF\n",
+            b"w FF 0 0 35 FF\n",
+        ])
+
+    def test_enable_all_rx_covers_channels_5_to_8(self):
+        # The MCU CLI 'ff rcvr' writes 0x0FFF little-endian and misses ch5-8;
+        # this path must clear every channel bit.
+        uart = FakeUART(b"d 0F FF\n", b"c\n", b"c\n")
+        rx = FireflyRx(uart, address=0x21, location="F1_1")
+        rx.set_channel_disable(False)
+        self.assertEqual(uart.writes[1:], [b"w FF 1 0 34 00\n", b"w FF 1 0 35 00\n"])
+
+    def test_partial_channels(self):
+        uart = FakeUART(b"d 00 00\n", b"c\n", b"c\n")
+        rx = FireflyRx(uart, address=0x21, location="F1_1")
+        rx.set_channel_disable(True, channels=[3, 10])
+        self.assertEqual(uart.writes[1:], [b"w FF 1 0 34 02\n", b"w FF 1 0 35 04\n"])
+
+    def test_get_channel_disable(self):
+        uart = FakeUART(b"d F8 01\n")
+        tx = FireflyTx(uart, address=0x20, location="F2_3")
+        self.assertEqual(tx.get_channel_disable(), 0x801)
+        self.assertEqual(uart.writes, [b"r FF 0 0 34 2\n"])
+
+    def test_invalid_channel_no_traffic(self):
+        uart = FakeUART()
+        rx = FireflyRx(uart, address=0x21, location="F1_1")
+        with self.assertRaises(ValueError):
+            rx.set_channel_disable(True, channels=[13])
+        self.assertEqual(uart.writes, [])
+
+    def test_cern_variants_have_channel_disable(self):
+        uart = FakeUART(b"d 00 00\n", b"c\n", b"c\n")
+        tx = FireflyTxCern(uart, address=0x20, location="F1_2")
+        tx.set_channel_disable(True, channels=[1])
+        self.assertEqual(uart.writes[1:], [b"w FF 0 0 34 00\n", b"w FF 0 0 35 01\n"])
+        self.assertTrue(hasattr(FireflyRxCern, "set_channel_disable"))
+
+
+class Firefly4TxRxDisableTest(unittest.TestCase):
+    def test_tx_disable_byte_86_preserves_reserved(self):
+        uart = FakeUART(b"d A0\n", b"c\n")
+        f = Firefly4(uart, address=0x20, location="F2_6")
+        f.set_tx_disable(True)
+        self.assertEqual(uart.writes, [b"r FF 0 0 56 1\n", b"w FF 0 0 56 AF\n"])
+
+    def test_tx_enable_channel_2(self):
+        uart = FakeUART(b"d 0F\n", b"c\n")
+        f = Firefly4(uart, address=0x20, location="F2_6")
+        f.set_tx_disable(False, channels=[2])
+        self.assertEqual(uart.writes[1:], [b"w FF 0 0 56 0D\n"])
+
+    def test_rx_output_disable_upper_page_3_high_nibble(self):
+        # Table 51: bit4 = Rx1 .. bit7 = Rx4; low nibble reserved.
+        uart = FakeUART(b"d 05\n", b"c\n")
+        f = Firefly4(uart, address=0x20, location="F2_6")
+        f.set_rx_output_disable(True, channels=[1, 4])
+        self.assertEqual(uart.writes, [b"r FF 0 3 F1 1\n", b"w FF 0 3 F1 95\n"])
+
+    def test_get_masks(self):
+        uart = FakeUART(b"d F2\n", b"d 30\n")
+        f = Firefly4(uart, address=0x20, location="F2_6")
+        self.assertEqual(f.get_tx_disable(), 0x2)
+        self.assertEqual(f.get_rx_output_disable(), 0x3)
+
+
 if __name__ == "__main__":
     unittest.main()
